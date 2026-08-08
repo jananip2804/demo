@@ -1,3 +1,10 @@
+#Node/React
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+build/
+
 # Prerequisites
 *.d
 
