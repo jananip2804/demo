@@ -85,6 +85,18 @@ async def _call_gemini_api(contents: list, retry: bool = False) -> str:
     
     try:
         response = await _client.post(url, headers=headers, json=payload)
+        
+        # --- TEMPORARY DEBUGGING ---
+        if response.status_code >= 400:
+            try:
+                err_body = response.json().get("error", {})
+                print(f"\nDEBUG - HTTP Status Code: {response.status_code}")
+                print(f"DEBUG - Gemini error.status: {err_body.get('status')}")
+                print(f"DEBUG - Gemini error.message: {err_body.get('message')}\n")
+            except Exception:
+                pass
+        # ---------------------------
+        
         response.raise_for_status()
         data = response.json()
         return data["candidates"][0]["content"]["parts"][0]["text"]
@@ -98,17 +110,34 @@ async def analyze_with_ai(content, modality: str) -> AnalysisResponse:
     
     # Construct Gemini contents payload
     if modality == "text":
-        contents = [{"parts": [{"text": prompt}, {"text": content}]}]
+        contents = [{"role": "user", "parts": [{"text": f"{prompt}\n\n{content}"}]}]
     elif modality == "image":
         import base64
-        # content is bytes
+        import io
+        from PIL import Image
+        
+        # Determine actual mime type
+        try:
+            img = Image.open(io.BytesIO(content))
+            img_format = img.format.lower()
+            if img_format == "jpeg":
+                mime_type = "image/jpeg"
+            elif img_format == "png":
+                mime_type = "image/png"
+            elif img_format == "webp":
+                mime_type = "image/webp"
+            else:
+                mime_type = f"image/{img_format}"
+        except Exception:
+            mime_type = "image/jpeg"
+            
         b64_data = base64.b64encode(content).decode("utf-8")
-        # In this implementation, we assume image format is JPEG/PNG/WEBP, we'll send it as image/jpeg as a catch-all if exact mime isn't strictly necessary, but Gemini requires mime_type.
-        # Actually it's better to let the router pass mime_type, but the signature is fixed: analyze_with_ai(content, modality)
-        # We will assume image/jpeg since Pillow converts are possible, but for simplicity, gemini accepts standard image types.
-        contents = [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64_data}}]}]
+        contents = [{"role": "user", "parts": [
+            {"text": prompt}, 
+            {"inlineData": {"mimeType": mime_type, "data": b64_data}}
+        ]}]
     else:
-        contents = [{"parts": [{"text": prompt}]}]
+        contents = [{"role": "user", "parts": [{"text": prompt}]}]
         
     raw_text = ""
     try:
@@ -118,8 +147,10 @@ async def analyze_with_ai(content, modality: str) -> AnalysisResponse:
         # Retry once with stricter instruction
         strict_prompt = prompt + "\n\nReturn ONLY valid JSON. Do not include markdown, explanation, or prose."
         if modality == "text":
-            contents[0]["parts"][0]["text"] = strict_prompt
+            contents[0]["parts"][0]["text"] = f"{strict_prompt}\n\n{content}"
         elif modality == "image":
+            contents[0]["parts"][0]["text"] = strict_prompt
+        else:
             contents[0]["parts"][0]["text"] = strict_prompt
             
         try:
