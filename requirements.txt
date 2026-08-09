@@ -1,0 +1,14 @@
+fastapi>=0.100.0
+uvicorn>=0.22.0
+python-multipart>=0.0.6
+opencv-python-headless>=4.8.0
+mutagen>=1.46.0
+# Windows requirement for libmagic binaries
+python-magic-bin; sys_platform == 'win32'
+python-magic; sys_platform != 'win32'
+pytest>=7.0.0
+httpx>=0.24.0
+pydantic>=2.0
+# Gemini Multimodal AI SDK & Environment loader
+google-genai>=0.1.1
+python-dotenv>=1.0.0

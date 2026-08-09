@@ -1,61 +1,56 @@
-import os
 import logging
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
-from dotenv import load_dotenv
 
-from routers import text, image
+from backend.routers import audio, video, text, image
 
-# Load environment variables
-load_dotenv()
-
-# Setup logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Verify environment
-api_key = os.getenv("AI_API_KEY")
-model = os.getenv("AI_MODEL")
-
-if not api_key:
-    logger.error("AI_API_KEY environment variable is missing!")
-    import sys
-    sys.exit(1)
-    
-if not model:
-    logger.error("AI_MODEL environment variable is missing!")
-    import sys
-    sys.exit(1)
-
-app = FastAPI(title="VeriSight API", version="0.1.0")
-
-# CORS setup
-# NOTE: allow_origins=["*"] is used for the hackathon. This must be restricted before production deployment.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="VeriSight Backend API",
+    description="Multimodal AI System for Text, Image, Audio, and Video Analysis",
+    version="1.0.0",
 )
 
-app.include_router(text.router)
-app.include_router(image.router)
-
-@app.get("/")
-async def health_check():
-    return {
-        "status": "running",
-        "message": "Fake News & Deepfake Detection API"
-    }
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    # Log the unexpected error server-side
-    logger.error(f"Unexpected error: {exc}", exc_info=True)
-    # Return generic 500 error
+    """
+    Global exception handler (Section 21).
+    - Preserves specific HTTP error codes (400, 413, 422, 502) without flattening.
+    - Logs unhandled server errors and returns generic 500 without leaking stack traces or paths.
+    """
+    if isinstance(exc, HTTPException):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=getattr(exc, "headers", None),
+        )
+
+    logger.exception(f"Unhandled internal server exception on request {request.url.path}: {exc}")
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal server error"}
+        content={"detail": "Internal processing error"},
     )
+
+
+# Register modality routers with /analyze prefix (Section 19)
+app.include_router(text.router, prefix="/analyze", tags=["text"])
+app.include_router(image.router, prefix="/analyze", tags=["image"])
+app.include_router(audio.router, prefix="/analyze", tags=["audio"])
+app.include_router(video.router, prefix="/analyze", tags=["video"])
+
+
+@app.get("/")
+async def root():
+    return {
+        "service": "VeriSight Backend API",
+        "status": "online",
+        "endpoints": [
+            "/analyze/text",
+            "/analyze/image",
+            "/analyze/audio",
+            "/analyze/video",
+        ],
+    }
