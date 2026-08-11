@@ -57,3 +57,14 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+backend/venv/
+backend/.venv/
+*.egg-info/
+.pytest_cache/

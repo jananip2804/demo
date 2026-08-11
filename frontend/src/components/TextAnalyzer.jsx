@@ -12,6 +12,7 @@ import {
   Zap
 } from 'lucide-react';
 import AnalysisResultCard from './AnalysisResultCard';
+import { API_BASE_URL } from '../config';
 
 const SAMPLE_FAKE_NEWS = `BREAKING: Secret Government Agency Admits Weather Is Controlled by Satellite Lasers!
 In an unverified audio leak from a high-level briefing, officials allegedly confirmed that recent hurricanes were artificially created using concentrated orbital frequency emitters. Scientists around the globe have been ordered to remain silent under penalty of non-disclosure agreements. Share before this article gets taken down!`;
@@ -24,11 +25,13 @@ export default function TextAnalyzer() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (file) {
       setSelectedFile(file);
+      setError(null);
       // Read file content if text
       if (file.type === 'text/plain') {
         const reader = new FileReader();
@@ -40,60 +43,35 @@ export default function TextAnalyzer() {
     }
   };
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (!textInput.trim() && !selectedFile) return;
 
     setIsAnalyzing(true);
+    setError(null);
     setResult(null);
 
-    // Simulate AI model inference
-    setTimeout(() => {
-      const isFake = textInput.toLowerCase().includes('secret government') || 
-                     textInput.toLowerCase().includes('laser') || 
-                     textInput.toLowerCase().includes('taken down') ||
-                     textInput.toLowerCase().includes('unverified');
+    try {
+      const response = await fetch(`${API_BASE_URL}/analyze/text`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: textInput }),
+      });
 
-      if (isFake) {
-        setResult({
-          verdict: 'FAKE',
-          confidence: 94,
-          aiProbability: 88,
-          summary: 'High probability of fabricated sensationalist content. NLP models detected excessive emotional manipulation tokens, clickbait structural patterns, and unverified conspiracy claim tropes.',
-          metrics: [
-            { name: 'LLM Generation Risk', value: '88%', status: 'BAD' },
-            { name: 'Source Reputation', value: 'Low / Unknown', status: 'BAD' },
-            { name: 'Sensationalism Index', value: '9.2 / 10', status: 'BAD' },
-            { name: 'Factual Cross-Check', value: '0 / 5 Match', status: 'BAD' },
-          ],
-          flags: [
-            { type: 'danger', title: 'Unsubstantiated Claim Alert', description: 'Mentions orbital lasers & weather control without citations to peer-reviewed datasets.' },
-            { type: 'danger', title: 'Viral Urgency Trigger', description: '"Share before this article gets taken down" is a classic social engineering prompt.' },
-            { type: 'warning', title: 'Synthetic Syntax Pattern', description: 'Stylistic markers align closely with fine-tuned text-generation prompts.' },
-            { type: 'success', title: 'Grammar Integrity', description: 'High syntactic coherence (typical of automated AI generators).' }
-          ]
-        });
-      } else {
-        setResult({
-          verdict: 'AUTHENTIC',
-          confidence: 96,
-          aiProbability: 6,
-          summary: 'Article content exhibits high factual alignment with reputable global news wire archives. Syntactic distribution aligns with human journalism standards.',
-          metrics: [
-            { name: 'Factual Accuracy Score', value: '96%', status: 'GOOD' },
-            { name: 'Publisher Authority', value: 'Verified Tier-1', status: 'GOOD' },
-            { name: 'Objectivity Score', value: '8.8 / 10', status: 'GOOD' },
-            { name: 'Cross-Source Matches', value: '14 Outlets', status: 'GOOD' },
-          ],
-          flags: [
-            { type: 'success', title: 'Cross-Referenced Sources', description: 'Claims matched with Geneva press releases & verified international news wires.' },
-            { type: 'success', title: 'Neutral Emotional Tone', description: 'Low emotional polarization and zero clickbait trigger keywords detected.' },
-            { type: 'success', title: 'Human Writing Variance', description: 'Sentence perplexity & burstiness profile matches human investigative reporting.' }
-          ]
-        });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.detail || `Server returned error (${response.status}: ${response.statusText})`);
       }
 
+      const data = await response.json();
+      setResult(data);
+    } catch (err) {
+      console.error('Error analyzing text:', err);
+      setError(err.message || 'Failed to connect to backend server at http://localhost:8000');
+    } finally {
       setIsAnalyzing(false);
-    }, 1800);
+    }
   };
 
   return (
@@ -170,6 +148,23 @@ export default function TextAnalyzer() {
             <p className="text-xs text-slate-500">Supports .TXT, .PDF, .DOCX up to 25MB</p>
           </div>
         </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-start gap-3 text-sm">
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <h4 className="font-semibold text-rose-200">Analysis Error</h4>
+              <p className="text-xs text-rose-300/90 mt-0.5">{error}</p>
+            </div>
+            <button
+              onClick={() => setError(null)}
+              className="text-xs px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 transition"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Action Button */}
         <div className="flex justify-end pt-2">

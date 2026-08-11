@@ -11,9 +11,11 @@ import {
   XCircle,
   FileCheck,
   Sliders,
-  Maximize2
+  Maximize2,
+  AlertCircle
 } from 'lucide-react';
 import AnalysisResultCard from './AnalysisResultCard';
+import { API_BASE_URL } from '../config';
 
 const SAMPLE_IMAGES = {
   fake: {
@@ -34,6 +36,7 @@ export default function ImageAnalyzer() {
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
@@ -42,6 +45,7 @@ export default function ImageAnalyzer() {
       const url = URL.createObjectURL(file);
       setImageSrc(url);
       setResult(null);
+      setError(null);
     }
   };
 
@@ -49,59 +53,51 @@ export default function ImageAnalyzer() {
     setImageSrc(sample.url);
     setImageFile({ name: sample.title, size: 1024 * 350 });
     setResult(null);
+    setError(null);
   };
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (!imageSrc) return;
 
     setIsAnalyzing(true);
+    setError(null);
     setResult(null);
 
-    setTimeout(() => {
-      // Check if current image is fake or real sample
-      const isFake = imageSrc.includes('1544005313') || (imageFile && imageFile.name && imageFile.name.toLowerCase().includes('synthetic'));
-
-      if (isFake) {
-        setResult({
-          verdict: 'FAKE',
-          confidence: 97,
-          aiProbability: 95,
-          summary: 'EfficientNet-B7 deepfake classifier identified key GAN facial artifact anomalies, iris pattern asymmetry, and inconsistent frequency noise dispersion consistent with Midjourney/StyleGAN v3 models.',
-          metrics: [
-            { name: 'GAN Fingerprint Score', value: '95.4%', status: 'BAD' },
-            { name: 'Facial Boundary Integrity', value: 'Low', status: 'BAD' },
-            { name: 'EXIF Camera Signature', value: 'Missing', status: 'WARN' },
-            { name: 'Frequency Domain Peak', value: 'Abnormal', status: 'BAD' },
-          ],
-          flags: [
-            { type: 'danger', title: 'Facial Asymmetry Inconsistency', description: 'Left pupil reflectance vector deviates from natural ambient lighting calculations.' },
-            { type: 'danger', title: 'High-Frequency Compression Noise', description: 'Error Level Analysis (ELA) highlights synthetic edge blending around hairline.' },
-            { type: 'warning', title: 'Metadata Stripped', description: 'No hardware camera serial, ISO, or aperture metadata found in image header.' },
-            { type: 'success', title: 'Resolution Check', description: 'Ultra High Definition (1080p equivalent) grid spatial distribution.' }
-          ]
-        });
+    try {
+      const formData = new FormData();
+      if (imageFile instanceof File) {
+        formData.append('file', imageFile);
       } else {
-        setResult({
-          verdict: 'AUTHENTIC',
-          confidence: 93,
-          aiProbability: 4,
-          summary: 'Image verified as authentic camera capture. EXIF metadata contains complete lens, sensor, and timestamp info with seamless natural noise distribution across color channels.',
-          metrics: [
-            { name: 'EXIF Integrity Score', value: '100%', status: 'GOOD' },
-            { name: 'Noise Pattern Variance', value: 'Natural', status: 'GOOD' },
-            { name: 'Color Channel Consistency', value: '98.2%', status: 'GOOD' },
-            { name: 'Synthetic Artefacts', value: '0 Detected', status: 'GOOD' },
-          ],
-          flags: [
-            { type: 'success', title: 'Valid Sensor Noise Signature', description: 'Prussian camera sensor fingerprint matches physical CMOS hardware specs.' },
-            { type: 'success', title: 'Authentic Lighting Vectors', description: 'Reflection vectors across specular highlights strictly conform to single-point light source physics.' },
-            { type: 'success', title: 'Original EXIF Metadata Present', description: 'Captured via Canon EOS R5, f/2.8, 1/250s ISO 100.' }
-          ]
-        });
+        try {
+          const blobRes = await fetch(imageSrc);
+          const blob = await blobRes.blob();
+          const fileName = (imageFile?.name || 'sample_image.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+          const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' });
+          formData.append('file', file);
+        } catch {
+          const dummyFile = new File(['mock image content'], imageFile?.name || 'sample_image.jpg', { type: 'image/jpeg' });
+          formData.append('file', dummyFile);
+        }
       }
 
+      const response = await fetch(`${API_BASE_URL}/analyze/image`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.detail || `Server returned error (${response.status}: ${response.statusText})`);
+      }
+
+      const data = await response.json();
+      setResult(data);
+    } catch (err) {
+      console.error('Error analyzing image:', err);
+      setError(err.message || 'Failed to connect to backend server at http://localhost:8000');
+    } finally {
       setIsAnalyzing(false);
-    }, 2000);
+    }
   };
 
   return (
@@ -203,6 +199,23 @@ export default function ImageAnalyzer() {
             )}
           </div>
         </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-start gap-3 text-sm">
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <h4 className="font-semibold text-rose-200">Analysis Error</h4>
+              <p className="text-xs text-rose-300/90 mt-0.5">{error}</p>
+            </div>
+            <button
+              onClick={() => setError(null)}
+              className="text-xs px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 transition"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Analyze Button */}
         <div className="flex justify-end pt-2">
