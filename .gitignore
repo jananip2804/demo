@@ -58,6 +58,7 @@ Module.symvers
 Mkfile.old
 dkms.conf
 
+<<<<<<< HEAD
 # Python / FastAPI
 __pycache__/
 *.py[cod]
@@ -68,3 +69,11 @@ backend/venv/
 backend/.venv/
 *.egg-info/
 .pytest_cache/
+=======
+# Python & Environment
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+>>>>>>> ca3dd8b3016f0773a8e282ca09b5902a344f805e

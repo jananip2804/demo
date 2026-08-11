@@ -1,4 +1,14 @@
+<<<<<<< HEAD
 fastapi>=0.100.0
 uvicorn[standard]>=0.22.0
 python-multipart>=0.0.6
 pydantic>=2.0.0
+=======
+fastapi
+uvicorn[standard]
+pydantic
+python-dotenv
+Pillow
+httpx
+python-multipart
+>>>>>>> ca3dd8b3016f0773a8e282ca09b5902a344f805e
